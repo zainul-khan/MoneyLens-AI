@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: wealthlens-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgrespassword
+      POSTGRES_DB: wealthlens
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d wealthlens"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  mcp:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: wealthlens-mcp
+    command: python -m app.mcp.server
+    ports:
+      - "8001:8001"
+    environment:
+      - PORT=8001
+    depends_on:
+      - db
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: wealthlens-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgrespassword@db:5432/wealthlens
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - MCP_SERVER_URL=http://mcp:8001/sse
+    depends_on:
+      db:
+        condition: service_healthy
+      mcp:
+        condition: service_started
+    volumes:
+      - ./backend:/workspace
+
+volumes:
+  postgres_data:
